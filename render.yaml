@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: sportiq
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-deploy.txt && python -m scripts.setup_data && python -m scripts.train_models
+    startCommand: gunicorn app:server --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
