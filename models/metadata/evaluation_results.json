@@ -1,0 +1,81 @@
+{
+  "trained_at": "2026-12-21 14:32:40 UTC",
+  "regression_models": [
+    {
+      "model_name": "Simple Linear Regression",
+      "task": "Player Runs Regression",
+      "train_size": 651,
+      "test_size": 165,
+      "train_time_s": 0.002,
+      "MAE": 18.846,
+      "RMSE": 23.816,
+      "R2": 0.0686,
+      "artifact": "simple_linear_regression.joblib"
+    },
+    {
+      "model_name": "Multiple Linear Regression",
+      "task": "Player Runs Regression",
+      "train_size": 651,
+      "test_size": 165,
+      "train_time_s": 0.002,
+      "MAE": 19.237,
+      "RMSE": 23.352,
+      "R2": 0.1046,
+      "artifact": "multiple_linear_regression.joblib"
+    },
+    {
+      "model_name": "Ridge Regression",
+      "task": "Player Runs Regression",
+      "train_size": 651,
+      "test_size": 165,
+      "train_time_s": 0.002,
+      "MAE": 19.416,
+      "RMSE": 23.442,
+      "R2": 0.0976,
+      "artifact": "ridge_regression.joblib"
+    },
+    {
+      "model_name": "Lasso Regression",
+      "task": "Player Runs Regression",
+      "train_size": 651,
+      "test_size": 165,
+      "train_time_s": 0.002,
+      "MAE": 19.449,
+      "RMSE": 23.519,
+      "R2": 0.0917,
+      "artifact": "lasso_regression.joblib"
+    }
+  ],
+  "classification_models": [
+    {
+      "model_name": "Logistic Regression",
+      "task": "Chasing Win Probability",
+      "train_size": 915,
+      "test_size": 207,
+      "train_time_s": 0.003,
+      "Accuracy": 0.9324,
+      "Precision": 0.8922,
+      "Recall": 0.9681,
+      "F1": 0.9286,
+      "ROC_AUC": 0.9857,
+      "LogLoss": 0.1726,
+      "Brier": 0.051,
+      "artifact": "logistic_regression.joblib"
+    },
+    {
+      "model_name": "Decision Tree Classifier",
+      "task": "Chasing Win Probability",
+      "train_size": 915,
+      "test_size": 207,
+      "train_time_s": 0.003,
+      "Accuracy": 0.8599,
+      "Precision": 0.7778,
+      "Recall": 0.9681,
+      "F1": 0.8626,
+      "ROC_AUC": 0.9592,
+      "LogLoss": 0.4281,
+      "Brier": 0.0872,
+      "artifact": "decision_tree_classifier.joblib"
+    }
+  ]
+}

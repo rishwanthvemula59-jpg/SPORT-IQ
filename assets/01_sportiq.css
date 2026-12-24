@@ -1,0 +1,52 @@
+/* SportIQ Custom Design System Styles — IPLT20-inspired */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: #EEF2FB;
+  color: #061645;
+  font-family: 'Bricolage Grotesque', 'Avenir Next', 'Segoe UI', Arial, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sportiq-card {
+  background: #FFFFFF;
+  border: 1px solid #DDE5F3;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(6, 22, 69, 0.05);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.sportiq-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(6, 22, 69, 0.10);
+}
+
+.sportiq-nav-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.js-plotly-plot, .plot-container {
+  width: 100% !important;
+}
+
+.mantine-Paper-root {
+  overflow-wrap: break-word;
+}
+
+/* Clear tabular numbers for scores and stats */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ensure navbar dropdowns have crisp white background and dark text */
+.mantine-Select-input {
+  background-color: #FFFFFF !important;
+  color: #061645 !important;
+}
