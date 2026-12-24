@@ -46,4 +46,8 @@ for _d in [
     FONTS_DIR,
     DOCS_DIR,
 ]:
-    _d.mkdir(parents=True, exist_ok=True)
+    try:
+        _d.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # Read-only serverless filesystems (e.g., Vercel) already bundle required assets.
+        pass

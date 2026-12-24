@@ -1,0 +1,11 @@
+.venv
+.git
+__pycache__
+*.pyc
+data/raw
+tests
+documentation
+data/processed/sportiq.db-shm
+data/processed/sportiq.db-wal
+.pytest_cache
+.ruff_cache

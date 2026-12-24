@@ -15,8 +15,8 @@ from database.connection import get_sqlite_connection
 
 
 def is_data_ready() -> bool:
-    """Check if processed database and Parquet files exist."""
-    return DB_PATH.exists() and MATCHES_PARQUET.exists() and PLAYER_SEASON_STATS_PARQUET.exists()
+    """Check if processed SQLite database exists."""
+    return DB_PATH.exists()
 
 
 @lru_cache(maxsize=1)
@@ -85,47 +85,71 @@ def get_players_df() -> pd.DataFrame:
 
 @lru_cache(maxsize=1)
 def get_matches_df() -> pd.DataFrame:
-    """Load matches from Parquet."""
-    if not MATCHES_PARQUET.exists():
+    """Load matches from SQLite (zero pyarrow dependency)."""
+    if not DB_PATH.exists():
         return pd.DataFrame()
-    return pd.read_parquet(MATCHES_PARQUET)
+    conn = get_sqlite_connection()
+    try:
+        return pd.read_sql_query("SELECT * FROM matches", conn)
+    finally:
+        conn.close()
 
 
 @lru_cache(maxsize=1)
 def get_player_season_stats_df() -> pd.DataFrame:
-    """Load player_season_stats from Parquet."""
-    if not PLAYER_SEASON_STATS_PARQUET.exists():
+    """Load player_season_stats from SQLite."""
+    if not DB_PATH.exists():
         return pd.DataFrame()
-    pss = pd.read_parquet(PLAYER_SEASON_STATS_PARQUET)
+    conn = get_sqlite_connection()
+    try:
+        pss = pd.read_sql_query("SELECT * FROM player_season_stats", conn)
+    finally:
+        conn.close()
     players = get_players_df()[["player_id", "player_name", "role"]]
     return pss.merge(players, on="player_id", how="left")
 
 
 @lru_cache(maxsize=1)
 def get_player_match_stats_df() -> pd.DataFrame:
-    """Load player_match_stats from Parquet."""
-    if not PLAYER_MATCH_STATS_PARQUET.exists():
+    """Load player_match_stats from SQLite."""
+    if not DB_PATH.exists():
         return pd.DataFrame()
-    pms = pd.read_parquet(PLAYER_MATCH_STATS_PARQUET)
+    conn = get_sqlite_connection()
+    try:
+        pms = pd.read_sql_query("SELECT * FROM player_match_stats", conn)
+    finally:
+        conn.close()
     players = get_players_df()[["player_id", "player_name", "role"]]
     return pms.merge(players, on="player_id", how="left")
 
 
 @lru_cache(maxsize=1)
 def get_player_features_df() -> pd.DataFrame:
-    """Load player_features from Parquet."""
-    if not PLAYER_FEATURES_PARQUET.exists():
+    """Load player_features from SQLite."""
+    if not DB_PATH.exists():
         return pd.DataFrame()
-    pf = pd.read_parquet(PLAYER_FEATURES_PARQUET)
+    conn = get_sqlite_connection()
+    try:
+        pf = pd.read_sql_query("SELECT * FROM player_features", conn)
+    finally:
+        conn.close()
     players = get_players_df()[["player_id", "player_name", "role"]]
     return pf.merge(players, on="player_id", how="left")
 
 
 def get_match_deliveries(match_id: str) -> pd.DataFrame:
-    """Load deliveries for a single match efficiently using Parquet filter."""
-    if not DELIVERIES_PARQUET.exists():
+    """Load deliveries for a single match efficiently from indexed SQLite table."""
+    if not DB_PATH.exists():
         return pd.DataFrame()
-    return pd.read_parquet(DELIVERIES_PARQUET, filters=[("match_id", "==", match_id)])
+    conn = get_sqlite_connection()
+    try:
+        return pd.read_sql_query(
+            "SELECT * FROM deliveries WHERE match_id = ?",
+            conn,
+            params=(match_id,),
+        )
+    finally:
+        conn.close()
 
 
 def get_data_quality_report() -> Dict:
