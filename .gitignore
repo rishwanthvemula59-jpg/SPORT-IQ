@@ -7,9 +7,8 @@ __pycache__/
 data/raw/*.zip
 data/raw/ipl_json/
 data/processed/*.parquet
-data/processed/*.db
 data/processed/*.db-shm
 data/processed/*.db-wal
-models/trained/*.joblib
 .DS_Store
 *.log
+.vercel
