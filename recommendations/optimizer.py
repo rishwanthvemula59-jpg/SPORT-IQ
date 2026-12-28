@@ -35,7 +35,13 @@ def _fallback_optimize(
 
     # 1. Locked players
     for _, row in sorted_pool[sorted_pool["player_id"].isin(locked_ids)].iterrows():
-        if _can_add(row):
+        if "is_overseas" in sorted_pool.columns and max_overseas is not None:
+            if overseas + int(row.get("is_overseas", 0) or 0) > max_overseas:
+                return pd.DataFrame(), (
+                    f"Infeasible: More than {max_overseas} overseas players are locked "
+                    f"(IPL rule allows maximum {max_overseas} foreign players)."
+                )
+        if len(selected_ids) < 11:
             selected_ids.append(row["player_id"])
             bowlers += int(row["_is_bowler"])
             overseas += int(row.get("is_overseas", 0) or 0)
@@ -99,9 +105,18 @@ def optimize_playing_xi(
     model.Add(sum(x) == 11)
 
     # Locked players
+    locked_overseas = 0
     for i, row in pool.iterrows():
         if row["player_id"] in locked_ids:
             model.Add(x[i] == 1)
+            if "is_overseas" in pool.columns and int(row.get("is_overseas", 0) or 0) == 1:
+                locked_overseas += 1
+
+    if "is_overseas" in pool.columns and max_overseas is not None and locked_overseas > max_overseas:
+        return pd.DataFrame(), (
+            f"Infeasible: {locked_overseas} overseas players are locked, "
+            f"exceeding the IPL maximum of {max_overseas} foreign players."
+        )
 
     # Viable bowling options (players with >= 5 career wickets or Bowler/All-Rounder role)
     bowler_flags = [

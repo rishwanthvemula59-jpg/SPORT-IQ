@@ -45,8 +45,9 @@ def _build_field_formation(selected_df: pd.DataFrame) -> go.Figure:
         ys.append(y)
         short = row["player_name"].split()[-1]
         labels.append(f"{i + 1}. {short}")
+        nat = "Overseas" if int(row.get("is_overseas", 0) or 0) == 1 else "Indian"
         hovers.append(
-            f"<b>{row['player_name']}</b> ({row.get('role', 'Player')})<br>"
+            f"<b>{row['player_name']}</b> ({row.get('role', 'Player')} • {nat})<br>"
             f"Total Score: {row['suitability_score']} (Base {row['base_score']} | Opp {row['opp_bonus']:+.1f} | Venue {row['venue_bonus']:+.1f})<br>"
             f"Runs: {int(row['runs']):,} | Avg: {row['batting_avg'] or 'N/A'} | Wkts: {int(row['wickets'])}"
         )
@@ -329,11 +330,18 @@ def generate_playing_xi(n_clicks, team_name: str, opponent_name: str, venue_name
     locked_ids = set(pool[pool["player_name"].isin(set(locked_names or []))]["player_id"])
     excluded_ids = set(pool[pool["player_name"].isin(set(excluded_names or []))]["player_id"])
 
-    selected_df, msg = optimize_playing_xi(pool, locked_ids=locked_ids, excluded_ids=excluded_ids, min_bowlers=5)
+    selected_df, msg = optimize_playing_xi(
+        pool,
+        locked_ids=locked_ids,
+        excluded_ids=excluded_ids,
+        min_bowlers=5,
+        max_overseas=4,
+    )
     if selected_df.empty:
         return dmc.Alert(title="Optimization Infeasible", color="red", children=msg)
 
     bowlers_cnt = int(((selected_df["wickets"] >= 4) | (selected_df["role"].isin(["Bowler", "All-Rounder"]))).sum())
+    overseas_cnt = int(selected_df["is_overseas"].fillna(0).astype(int).sum()) if "is_overseas" in selected_df.columns else 0
     avg_suit = round(float(selected_df["suitability_score"].mean()), 1)
     total_runs = int(selected_df["runs"].sum())
 
@@ -350,9 +358,9 @@ def generate_playing_xi(n_clicks, team_name: str, opponent_name: str, venue_name
         mb="lg",
         children=[
             stat_card("Team Size", f"{len(selected_df)} / 11", "Unique players", "mdi:account-check", SUCCESS_GREEN),
+            stat_card("Overseas Players", f"{overseas_cnt} / 4", "Max 4 foreign rule enforced", "mdi:airplane", ORANGE_CAP),
             stat_card("Bowling Options", f"{bowlers_cnt}", "Min 5 enforced", "mdi:baseball", PRIMARY_BLUE),
-            stat_card("Avg Suitability", f"{avg_suit}", ctx_str[:32], "mdi:star", ORANGE_CAP),
-            stat_card("Combined Runs", f"{total_runs:,}", "IPL 2026 season total", "mdi:trophy", PRIMARY_BLUE),
+            stat_card("Avg Suitability", f"{avg_suit}", ctx_str[:32], "mdi:star", SUCCESS_GREEN),
         ],
     )
 
@@ -392,7 +400,15 @@ def generate_playing_xi(n_clicks, team_name: str, opponent_name: str, venue_name
                     justify="space-between",
                     mb=4,
                     children=[
-                        dmc.Badge(f"#{idx + 1}", color="indigo", size="xs"),
+                        dmc.Group(
+                            gap=4,
+                            children=[
+                                dmc.Badge(f"#{idx + 1}", color="indigo", size="xs"),
+                                dmc.Badge("✈ OS", color="red", variant="filled", size="xs")
+                                if int(row.get("is_overseas", 0) or 0) == 1
+                                else None,
+                            ],
+                        ),
                         dmc.Badge(row.get("role", "Player"), color="orange", variant="light", size="xs"),
                     ],
                 ),

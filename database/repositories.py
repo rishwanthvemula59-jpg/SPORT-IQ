@@ -133,8 +133,9 @@ def get_player_features_df() -> pd.DataFrame:
         pf = pd.read_sql_query("SELECT * FROM player_features", conn)
     finally:
         conn.close()
-    players = get_players_df()[["player_id", "player_name", "role"]]
-    return pf.merge(players, on="player_id", how="left")
+    players = get_players_df()
+    pcols = [c for c in ["player_id", "player_name", "role", "is_overseas"] if c in players.columns]
+    return pf.merge(players[pcols], on="player_id", how="left")
 
 
 def get_match_deliveries(match_id: str) -> pd.DataFrame:
