@@ -1,6 +1,6 @@
 """Global navigation bar for SportIQ."""
 import dash_mantine_components as dmc
-from dash import html
+from dash import dcc
 from dash_iconify import DashIconify
 from theme.colors import DEEP_NAVY, ORANGE_CAP, PRIMARY_BLUE, WHITE
 
@@ -12,6 +12,30 @@ NAV_ITEMS = [
     ("Team Builder", "/team-builder", "mdi:account-group"),
     ("Match Center", "/match-center", "mdi:cricket"),
 ]
+
+
+def _nav_item(label: str, href: str, icon: str):
+    """Render a valid HTML Dash SPA link styled as a navbar button."""
+    return dcc.Link(
+        href=href,
+        className="sportiq-nav-link",
+        style={
+            "textDecoration": "none",
+            "color": WHITE,
+            "padding": "6px 10px",
+            "borderRadius": "8px",
+            "fontSize": "12px",
+            "fontWeight": 600,
+            "display": "inline-flex",
+            "alignItems": "center",
+            "gap": "6px",
+            "transition": "background-color 150ms ease",
+        },
+        children=[
+            DashIconify(icon=icon, width=15, color=WHITE),
+            label,
+        ],
+    )
 
 
 def create_navbar(seasons: list, teams: list):
@@ -34,9 +58,9 @@ def create_navbar(seasons: list, teams: list):
                 wrap="wrap",
                 gap="sm",
                 children=[
-                    dmc.Anchor(
+                    dcc.Link(
                         href="/",
-                        underline="never",
+                        style={"textDecoration": "none"},
                         children=dmc.Group(
                             gap="xs",
                             children=[
@@ -49,21 +73,7 @@ def create_navbar(seasons: list, teams: list):
                     dmc.Group(
                         gap="xs",
                         wrap="wrap",
-                        children=[
-                            dmc.Anchor(
-                                href=href,
-                                underline="never",
-                                children=dmc.Button(
-                                    label,
-                                    variant="subtle",
-                                    color="gray",
-                                    size="xs",
-                                    c=WHITE,
-                                    leftSection=DashIconify(icon=icon, width=15),
-                                ),
-                            )
-                            for label, href, icon in NAV_ITEMS
-                        ],
+                        children=[_nav_item(label, href, icon) for label, href, icon in NAV_ITEMS],
                     ),
                     dmc.Group(
                         gap="xs",
