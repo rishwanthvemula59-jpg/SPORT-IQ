@@ -177,46 +177,51 @@ def layout(selected_season: str = "ALL"):
     )
 
 
-def _consistency_banner(
-    title: str,
-    p1: str,
-    mu1: float,
-    s1: float,
-    cv1: float,
-    n1: int,
-    p2: str,
-    mu2: float,
-    s2: float,
-    cv2: float,
-    n2: int,
-    unit: str,
-):
+def _h2h_verdict_card(title: str, p1: str, p2: str, n1: int, n2: int, rows_spec: list, score1: float, score2: float):
+    """
+    Build a holistic head-to-head comparison card showing each cricket metric
+    (Runs/Wickets, Avg, Strike Rate/Economy, Consistency CV%/σ) and overall winner.
+    Each tuple in rows_spec: (label, v1_disp, v2_disp, v1_num, v2_num, higher_is_better)
+    """
     min_n = min(n1, n2)
-    if cv1 is None or cv2 is None:
-        verdict = f"Cannot compute relative CV% because one player has mean 0 {unit}."
-        diff_badge = "ΔCV = N/A"
-    else:
-        cv_diff = round(abs(cv1 - cv2), 1)
-        if cv1 < cv2:
-            verdict = (
-                f"{p1} (CV = {cv1}%, σ = {s1}, μ = {mu1} over {n1} inns) is more consistent than "
-                f"{p2} (CV = {cv2}%, σ = {s2}, μ = {mu2} over {n2} inns) — lower relative spread by ΔCV = {cv_diff}%."
-            )
-        elif cv2 < cv1:
-            verdict = (
-                f"{p2} (CV = {cv2}%, σ = {s2}, μ = {mu2} over {n2} inns) is more consistent than "
-                f"{p1} (CV = {cv1}%, σ = {s1}, μ = {mu1} over {n1} inns) — lower relative spread by ΔCV = {cv_diff}%."
-            )
+    wins1, wins2 = 0, 0
+    table_rows = []
+    for label, v1_disp, v2_disp, v1_num, v2_num, higher_better in rows_spec:
+        if v1_num is None or v2_num is None or v1_num == v2_num:
+            winner_badge = dmc.Badge("Tie", color="gray", variant="light", size="xs")
+        elif (v1_num > v2_num) if higher_better else (v1_num < v2_num):
+            wins1 += 1
+            winner_badge = dmc.Badge(p1, color="indigo", variant="light", size="xs")
         else:
-            verdict = f"{p1} ({n1} inns) and {p2} ({n2} inns) have identical relative consistency (CV = {cv1}%)."
-        diff_badge = f"ΔCV = {cv_diff}%"
+            wins2 += 1
+            winner_badge = dmc.Badge(p2, color="orange", variant="light", size="xs")
+        table_rows.append(
+            dmc.TableTr(
+                [
+                    dmc.TableTd(dmc.Text(label, size="xs", fw=600)),
+                    dmc.TableTd(dmc.Text(v1_disp, size="xs")),
+                    dmc.TableTd(dmc.Text(v2_disp, size="xs")),
+                    dmc.TableTd(winner_badge),
+                ]
+            )
+        )
+
+    if score1 > score2:
+        overall = f"{p1} leads overall ({score1} vs {score2} Impact Score • wins {wins1}–{wins2} categories across {n1} vs {n2} inns)."
+        overall_color = "indigo"
+    elif score2 > score1:
+        overall = f"{p2} leads overall ({score2} vs {score1} Impact Score • wins {wins2}–{wins1} categories across {n2} vs {n1} inns)."
+        overall_color = "orange"
+    else:
+        overall = f"{p1} and {p2} are tied overall ({score1} vs {score2} Impact Score)."
+        overall_color = "gray"
 
     warning = (
         dmc.Alert(
             color="yellow",
             variant="light",
             mt="xs",
-            children=f"Sample-size note: One player has only {min_n} innings — compare consistency carefully against a larger sample.",
+            children=f"Sample-size note: One player has only {min_n} innings — interpret small samples carefully.",
         )
         if min_n < 5
         else None
@@ -224,29 +229,52 @@ def _consistency_banner(
 
     no_caps = {"textTransform": "none"}
     return dmc.Paper(
-        style={**CARD_STYLE, "borderLeft": f"4px solid {SUCCESS_GREEN if min_n >= 5 else WARNING_AMBER}", "padding": "14px 20px"},
+        style={**CARD_STYLE, "borderLeft": f"4px solid {PRIMARY_BLUE if score1 >= score2 else ORANGE_CAP}", "padding": "16px 20px"},
         mb="lg",
         children=[
             dmc.Group(
                 justify="space-between",
                 wrap="wrap",
                 gap="sm",
+                mb="sm",
                 children=[
                     html.Div(
                         children=[
                             dmc.Text(title, fw=700, size="sm", c=DEEP_NAVY),
-                            dmc.Text(verdict, size="sm", c=SECONDARY_TEXT),
+                            dmc.Text(overall, size="sm", c=SECONDARY_TEXT),
                         ]
                     ),
                     dmc.Group(
                         gap="xs",
                         children=[
-                            dmc.Badge(f"{p1}: CV={cv1 if cv1 is not None else 'N/A'}% | σ={s1} ({n1} inns)", color="indigo", variant="light", size="md", style=no_caps),
-                            dmc.Badge(f"{p2}: CV={cv2 if cv2 is not None else 'N/A'}% | σ={s2} ({n2} inns)", color="orange", variant="light", size="md", style=no_caps),
-                            dmc.Badge(diff_badge, color="green", variant="filled", size="md", style=no_caps),
+                            dmc.Badge(f"{p1}: {score1}/100", color="indigo", variant="filled", size="md", style=no_caps),
+                            dmc.Badge(f"{p2}: {score2}/100", color="orange", variant="filled", size="md", style=no_caps),
+                            dmc.Badge(f"Categories {wins1}–{wins2}", color=overall_color, variant="light", size="md", style=no_caps),
                         ],
                     ),
                 ],
+            ),
+            html.Div(
+                style={"overflowX": "auto"},
+                children=dmc.Table(
+                    striped=True,
+                    highlightOnHover=True,
+                    withTableBorder=True,
+                    fz="xs",
+                    children=[
+                        dmc.TableThead(
+                            dmc.TableTr(
+                                [
+                                    dmc.TableTh("Metric"),
+                                    dmc.TableTh(f"{p1} ({n1} inns)"),
+                                    dmc.TableTh(f"{p2} ({n2} inns)"),
+                                    dmc.TableTh("Better"),
+                                ]
+                            )
+                        ),
+                        dmc.TableTbody(table_rows),
+                    ],
+                ),
             ),
             warning,
         ],
@@ -282,6 +310,24 @@ def update_batter_comparison(p1: str, p2: str):
     r1, a1, m1, s1, cv1, sr1, n1 = _bat_stats(p1)
     r2, a2, m2, s2, cv2, sr2, n2 = _bat_stats(p2)
 
+    def _bat_impact(runs, avg, sr, cv):
+        r_pts = min(1.0, runs / 700.0) * 30.0
+        a_pts = min(1.0, avg / 55.0) * 25.0
+        sr_pts = min(1.0, sr / 170.0) * 25.0
+        c_pts = max(0.0, min(1.0, (130.0 - (cv if cv is not None else 130.0)) / 80.0)) * 20.0
+        return round(r_pts + a_pts + sr_pts + c_pts, 1)
+
+    sc1 = _bat_impact(r1, a1, sr1, cv1)
+    sc2 = _bat_impact(r2, a2, sr2, cv2)
+
+    bat_rows = [
+        ("Total Runs", f"{r1:,}", f"{r2:,}", r1, r2, True),
+        ("Batting Average", f"{a1}", f"{a2}", a1, a2, True),
+        ("Strike Rate", f"{sr1}", f"{sr2}", sr1, sr2, True),
+        ("Consistency (CV% | σ)", f"{cv1 if cv1 is not None else 'N/A'}% (σ={s1})", f"{cv2 if cv2 is not None else 'N/A'}% (σ={s2})", cv1, cv2, False),
+        ("Innings Played", f"{n1}", f"{n2}", n1, n2, True),
+    ]
+
     kpis = html.Div(
         children=[
             dmc.SimpleGrid(
@@ -289,17 +335,15 @@ def update_batter_comparison(p1: str, p2: str):
                 spacing="md",
                 mb="md",
                 children=[
-                    stat_card(f"{p1} Runs ({n1} inns)", f"{r1:,}", f"Avg: {a1} | Mean: {m1} | SR: {sr1}", "mdi:account", PRIMARY_BLUE),
-                    stat_card(f"{p1} Consistency (CV%)", f"CV = {cv1 if cv1 is not None else 'N/A'}%", f"σ = {s1} across {n1} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
-                    stat_card(f"{p2} Runs ({n2} inns)", f"{r2:,}", f"Avg: {a2} | Mean: {m2} | SR: {sr2}", "mdi:account", ORANGE_CAP),
-                    stat_card(f"{p2} Consistency (CV%)", f"CV = {cv2 if cv2 is not None else 'N/A'}%", f"σ = {s2} across {n2} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
+                    stat_card(f"{p1} Runs ({n1} inns)", f"{r1:,}", f"Avg: {a1} | SR: {sr1}", "mdi:account", PRIMARY_BLUE),
+                    stat_card(f"{p1} Impact Score", f"{sc1} / 100", f"CV: {cv1 if cv1 is not None else 'N/A'}% | σ = {s1}", "mdi:trophy", SUCCESS_GREEN),
+                    stat_card(f"{p2} Runs ({n2} inns)", f"{r2:,}", f"Avg: {a2} | SR: {sr2}", "mdi:account", ORANGE_CAP),
+                    stat_card(f"{p2} Impact Score", f"{sc2} / 100", f"CV: {cv2 if cv2 is not None else 'N/A'}% | σ = {s2}", "mdi:trophy", SUCCESS_GREEN),
                 ],
             ),
-            _consistency_banner(
-                "Batter Consistency Comparison (CV% = σ ÷ μ × 100%)",
-                p1, m1, s1, cv1, n1,
-                p2, m2, s2, cv2, n2,
-                "runs",
+            _h2h_verdict_card(
+                "Overall Batter Impact Comparison (30% Runs + 25% Avg + 25% SR + 20% Consistency)",
+                p1, p2, n1, n2, bat_rows, sc1, sc2,
             ),
         ]
     )
@@ -368,6 +412,24 @@ def update_bowler_comparison(p1: str, p2: str):
     w1, e1, ba1, m1, s1, cv1, n1 = _bowl_stats(p1)
     w2, e2, ba2, m2, s2, cv2, n2 = _bowl_stats(p2)
 
+    def _bowl_impact(wkts, econ, b_avg, cv):
+        w_pts = min(1.0, wkts / 25.0) * 35.0
+        e_pts = max(0.0, min(1.0, (12.0 - econ) / 5.5)) * 30.0
+        a_pts = max(0.0, min(1.0, (45.0 - (b_avg if b_avg is not None else 45.0)) / 30.0)) * 20.0
+        c_pts = max(0.0, min(1.0, (80.0 - (cv if cv is not None else 80.0)) / 60.0)) * 15.0
+        return round(w_pts + e_pts + a_pts + c_pts, 1)
+
+    sc1 = _bowl_impact(w1, e1, ba1, cv1)
+    sc2 = _bowl_impact(w2, e2, ba2, cv2)
+
+    bowl_rows = [
+        ("Total Wickets", f"{w1}", f"{w2}", w1, w2, True),
+        ("Economy Rate", f"{e1}", f"{e2}", e1, e2, False),
+        ("Bowling Average", f"{ba1 if ba1 is not None else 'N/A'}", f"{ba2 if ba2 is not None else 'N/A'}", ba1, ba2, False),
+        ("Econ Consistency (CV% | σ)", f"{cv1 if cv1 is not None else 'N/A'}% (σ={s1})", f"{cv2 if cv2 is not None else 'N/A'}% (σ={s2})", cv1, cv2, False),
+        ("Innings Bowled", f"{n1}", f"{n2}", n1, n2, True),
+    ]
+
     kpis = html.Div(
         children=[
             dmc.SimpleGrid(
@@ -376,16 +438,14 @@ def update_bowler_comparison(p1: str, p2: str):
                 mb="md",
                 children=[
                     stat_card(f"{p1} Wickets ({n1} inns)", f"{w1}", f"Econ: {e1} | Avg: {ba1 if ba1 is not None else 'N/A'}", "mdi:baseball", PRIMARY_BLUE),
-                    stat_card(f"{p1} Econ Consistency (CV%)", f"CV = {cv1 if cv1 is not None else 'N/A'}%", f"σ = {s1} across {n1} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
+                    stat_card(f"{p1} Impact Score", f"{sc1} / 100", f"CV: {cv1 if cv1 is not None else 'N/A'}% | σ = {s1}", "mdi:trophy", SUCCESS_GREEN),
                     stat_card(f"{p2} Wickets ({n2} inns)", f"{w2}", f"Econ: {e2} | Avg: {ba2 if ba2 is not None else 'N/A'}", "mdi:baseball", ORANGE_CAP),
-                    stat_card(f"{p2} Econ Consistency (CV%)", f"CV = {cv2 if cv2 is not None else 'N/A'}%", f"σ = {s2} across {n2} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
+                    stat_card(f"{p2} Impact Score", f"{sc2} / 100", f"CV: {cv2 if cv2 is not None else 'N/A'}% | σ = {s2}", "mdi:trophy", SUCCESS_GREEN),
                 ],
             ),
-            _consistency_banner(
-                "Bowler Economy Consistency (CV% = σ ÷ μ × 100%)",
-                p1, m1, s1, cv1, n1,
-                p2, m2, s2, cv2, n2,
-                "runs/ov",
+            _h2h_verdict_card(
+                "Overall Bowler Impact Comparison (35% Wickets + 30% Economy + 20% Avg + 15% Consistency)",
+                p1, p2, n1, n2, bowl_rows, sc1, sc2,
             ),
         ]
     )
