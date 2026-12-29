@@ -59,11 +59,11 @@ def layout(selected_season: str = "ALL"):
                 ],
             ),
             explanation_card(
-                title="Mean, Standard Deviation (σ) & Innings Sample Size",
-                simple_text="Consistency (σ) tells us whether a player performs similarly in every match. Always check how many innings they played—playing 2 innings gives much less proof than playing 14 innings!",
-                technical_text="Batters are evaluated using runs-per-innings dispersion (σ_runs) across batted innings (balls_faced > 0). Bowlers are evaluated separately using per-match economy dispersion (σ_econ) across matches bowled (balls_bowled >= 6). Lower σ indicates steadier performance.",
-                formula="σ = sqrt( Σ(x_i - μ)² / N )   where N = number of innings",
-                cricket_example="A batter with σ = 12 over 14 innings is more reliably consistent than one with σ = 6 over only 2 innings.",
+                title="Mean (μ), Std Dev (σ) & Relative Consistency (CV%)",
+                simple_text="A batter averaging 42 with swings of ±28 is steadier than one averaging 31 with swings of ±28! We use CV% (σ ÷ mean) so high-scoring players aren't unfairly penalized—lower CV% means MORE consistent.",
+                technical_text="Raw standard deviation (σ) depends on the scale of a player's mean (μ). Coefficient of Variation (CV = σ / μ × 100%) normalizes spread relative to mean, giving a fair apples-to-apples consistency comparison for both batters (runs/innings) and bowlers (economy/match).",
+                formula="σ = sqrt( Σ(x_i - μ)² / N )   |   CV% = (σ / μ) × 100%   (Lower CV% = More Consistent)",
+                cricket_example="V Kohli (μ=42.19, σ=28.85) has CV=68.4% over 16 inns vs RG Sharma (μ=31.44, σ=28.26) with CV=89.9% over 9 inns — so V Kohli is more consistent!",
             ),
             dmc.Tabs(
                 value="batters",
@@ -177,27 +177,52 @@ def layout(selected_season: str = "ALL"):
     )
 
 
-def _sigma_banner(title: str, p1: str, s1: float, n1: int, p2: str, s2: float, n2: int, unit: str):
-    sigma_diff = round(abs(s1 - s2), 2)
+def _consistency_banner(
+    title: str,
+    p1: str,
+    mu1: float,
+    s1: float,
+    cv1: float,
+    n1: int,
+    p2: str,
+    mu2: float,
+    s2: float,
+    cv2: float,
+    n2: int,
+    unit: str,
+):
     min_n = min(n1, n2)
-    if s1 < s2:
-        verdict = f"{p1} (σ = {s1} over {n1} inns) is more consistent than {p2} (σ = {s2} over {n2} inns) — lower spread by Δσ = {sigma_diff} {unit}."
-    elif s2 < s1:
-        verdict = f"{p2} (σ = {s2} over {n2} inns) is more consistent than {p1} (σ = {s1} over {n1} inns) — lower spread by Δσ = {sigma_diff} {unit}."
+    if cv1 is None or cv2 is None:
+        verdict = f"Cannot compute relative CV% because one player has mean 0 {unit}."
+        diff_badge = "ΔCV = N/A"
     else:
-        verdict = f"{p1} ({n1} inns) and {p2} ({n2} inns) have identical consistency (σ = {s1} {unit})."
+        cv_diff = round(abs(cv1 - cv2), 1)
+        if cv1 < cv2:
+            verdict = (
+                f"{p1} (CV = {cv1}%, σ = {s1}, μ = {mu1} over {n1} inns) is more consistent than "
+                f"{p2} (CV = {cv2}%, σ = {s2}, μ = {mu2} over {n2} inns) — lower relative spread by ΔCV = {cv_diff}%."
+            )
+        elif cv2 < cv1:
+            verdict = (
+                f"{p2} (CV = {cv2}%, σ = {s2}, μ = {mu2} over {n2} inns) is more consistent than "
+                f"{p1} (CV = {cv1}%, σ = {s1}, μ = {mu1} over {n1} inns) — lower relative spread by ΔCV = {cv_diff}%."
+            )
+        else:
+            verdict = f"{p1} ({n1} inns) and {p2} ({n2} inns) have identical relative consistency (CV = {cv1}%)."
+        diff_badge = f"ΔCV = {cv_diff}%"
 
     warning = (
         dmc.Alert(
             color="yellow",
             variant="light",
             mt="xs",
-            children=f"Sample-size note: One player has only {min_n} innings — compare σ carefully against a larger sample.",
+            children=f"Sample-size note: One player has only {min_n} innings — compare consistency carefully against a larger sample.",
         )
         if min_n < 5
         else None
     )
 
+    no_caps = {"textTransform": "none"}
     return dmc.Paper(
         style={**CARD_STYLE, "borderLeft": f"4px solid {SUCCESS_GREEN if min_n >= 5 else WARNING_AMBER}", "padding": "14px 20px"},
         mb="lg",
@@ -216,9 +241,9 @@ def _sigma_banner(title: str, p1: str, s1: float, n1: int, p2: str, s2: float, n
                     dmc.Group(
                         gap="xs",
                         children=[
-                            dmc.Badge(f"{p1}: σ={s1} ({n1} inns)", color="indigo", variant="light", size="md"),
-                            dmc.Badge(f"{p2}: σ={s2} ({n2} inns)", color="orange", variant="light", size="md"),
-                            dmc.Badge(f"Δσ = {sigma_diff}", color="green", variant="filled", size="md"),
+                            dmc.Badge(f"{p1}: CV={cv1 if cv1 is not None else 'N/A'}% | σ={s1} ({n1} inns)", color="indigo", variant="light", size="md", style=no_caps),
+                            dmc.Badge(f"{p2}: CV={cv2 if cv2 is not None else 'N/A'}% | σ={s2} ({n2} inns)", color="orange", variant="light", size="md", style=no_caps),
+                            dmc.Badge(diff_badge, color="green", variant="filled", size="md", style=no_caps),
                         ],
                     ),
                 ],
@@ -248,12 +273,14 @@ def update_batter_comparison(p1: str, p2: str):
         runs = int(df["runs_scored"].sum())
         dism = int(df["dismissed"].sum())
         avg = round(runs / dism, 2) if dism > 0 else runs
+        mu = round(float(df["runs_scored"].mean()), 2) if inns > 0 else 0.0
         std = round(float(df["runs_scored"].std(ddof=0) or 0), 2)
+        cv = round((std / mu) * 100.0, 1) if mu > 0 else None
         sr = round(runs * 100.0 / max(int(df["balls_faced"].sum()), 1), 2)
-        return runs, avg, std, sr, inns
+        return runs, avg, mu, std, cv, sr, inns
 
-    r1, a1, s1, sr1, n1 = _bat_stats(p1)
-    r2, a2, s2, sr2, n2 = _bat_stats(p2)
+    r1, a1, m1, s1, cv1, sr1, n1 = _bat_stats(p1)
+    r2, a2, m2, s2, cv2, sr2, n2 = _bat_stats(p2)
 
     kpis = html.Div(
         children=[
@@ -262,19 +289,35 @@ def update_batter_comparison(p1: str, p2: str):
                 spacing="md",
                 mb="md",
                 children=[
-                    stat_card(f"{p1} Runs ({n1} inns)", f"{r1:,}", f"Avg: {a1} | SR: {sr1}", "mdi:account", PRIMARY_BLUE),
-                    stat_card(f"{p1} Consistency (σ)", f"σ = {s1}", f"Across {n1} innings batted", "mdi:chart-bell-curve", SUCCESS_GREEN),
-                    stat_card(f"{p2} Runs ({n2} inns)", f"{r2:,}", f"Avg: {a2} | SR: {sr2}", "mdi:account", ORANGE_CAP),
-                    stat_card(f"{p2} Consistency (σ)", f"σ = {s2}", f"Across {n2} innings batted", "mdi:chart-bell-curve", SUCCESS_GREEN),
+                    stat_card(f"{p1} Runs ({n1} inns)", f"{r1:,}", f"Avg: {a1} | Mean: {m1} | SR: {sr1}", "mdi:account", PRIMARY_BLUE),
+                    stat_card(f"{p1} Consistency (CV%)", f"CV = {cv1 if cv1 is not None else 'N/A'}%", f"σ = {s1} across {n1} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
+                    stat_card(f"{p2} Runs ({n2} inns)", f"{r2:,}", f"Avg: {a2} | Mean: {m2} | SR: {sr2}", "mdi:account", ORANGE_CAP),
+                    stat_card(f"{p2} Consistency (CV%)", f"CV = {cv2 if cv2 is not None else 'N/A'}%", f"σ = {s2} across {n2} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
                 ],
             ),
-            _sigma_banner("Batter Consistency Comparison (σ of Runs per Innings)", p1, s1, n1, p2, s2, n2, "runs"),
+            _consistency_banner(
+                "Batter Consistency Comparison (CV% = σ ÷ μ × 100%)",
+                p1, m1, s1, cv1, n1,
+                p2, m2, s2, cv2, n2,
+                "runs",
+            ),
         ]
     )
 
+    color_map = {p1: PRIMARY_BLUE, p2: ORANGE_CAP}
     box_df = sub.copy()
-    box_df["Player (σ, inns)"] = box_df["player_name"].map({p1: f"{p1} (σ={s1}, {n1} inns)", p2: f"{p2} (σ={s2}, {n2} inns)"})
-    fig_box = px.box(box_df, x="Player (σ, inns)", y="runs_scored", color="player_name", points="outliers")
+    box_df["Player (CV%, σ, inns)"] = box_df["player_name"].map({
+        p1: f"{p1} (CV={cv1}%, σ={s1}, {n1} inns)",
+        p2: f"{p2} (CV={cv2}%, σ={s2}, {n2} inns)",
+    })
+    fig_box = px.box(
+        box_df,
+        x="Player (CV%, σ, inns)",
+        y="runs_scored",
+        color="player_name",
+        color_discrete_map=color_map,
+        points="outliers",
+    )
     apply_sportiq_theme(fig_box, "Batting Score Spread & Consistency", height=360)
     fig_box.update_layout(showlegend=False, xaxis_title="", yaxis_title="Runs Scored")
 
@@ -285,6 +328,7 @@ def update_batter_comparison(p1: str, p2: str):
         x="Innings #",
         y="runs_scored",
         color="player_name",
+        color_discrete_map=color_map,
         markers=True,
         labels={"runs_scored": "Runs Scored", "player_name": ""},
     )
@@ -316,11 +360,13 @@ def update_bowler_comparison(p1: str, p2: str):
         bb = int(df["balls_bowled"].sum())
         econ = round(rc * 6.0 / bb, 2) if bb > 0 else 0.0
         b_avg = round(rc / wkts, 2) if wkts > 0 else None
+        mu_econ = round(float(df["match_econ"].mean()), 2) if inns > 0 else 0.0
         std_econ = round(float(df["match_econ"].std(ddof=0) or 0), 2)
-        return wkts, econ, b_avg, std_econ, inns
+        cv_econ = round((std_econ / mu_econ) * 100.0, 1) if mu_econ > 0 else None
+        return wkts, econ, b_avg, mu_econ, std_econ, cv_econ, inns
 
-    w1, e1, ba1, s1, n1 = _bowl_stats(p1)
-    w2, e2, ba2, s2, n2 = _bowl_stats(p2)
+    w1, e1, ba1, m1, s1, cv1, n1 = _bowl_stats(p1)
+    w2, e2, ba2, m2, s2, cv2, n2 = _bowl_stats(p2)
 
     kpis = html.Div(
         children=[
@@ -330,18 +376,34 @@ def update_bowler_comparison(p1: str, p2: str):
                 mb="md",
                 children=[
                     stat_card(f"{p1} Wickets ({n1} inns)", f"{w1}", f"Econ: {e1} | Avg: {ba1 if ba1 is not None else 'N/A'}", "mdi:baseball", PRIMARY_BLUE),
-                    stat_card(f"{p1} Econ Consistency (σ)", f"σ = {s1}", f"Across {n1} innings bowled", "mdi:chart-bell-curve", SUCCESS_GREEN),
+                    stat_card(f"{p1} Econ Consistency (CV%)", f"CV = {cv1 if cv1 is not None else 'N/A'}%", f"σ = {s1} across {n1} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
                     stat_card(f"{p2} Wickets ({n2} inns)", f"{w2}", f"Econ: {e2} | Avg: {ba2 if ba2 is not None else 'N/A'}", "mdi:baseball", ORANGE_CAP),
-                    stat_card(f"{p2} Econ Consistency (σ)", f"σ = {s2}", f"Across {n2} innings bowled", "mdi:chart-bell-curve", SUCCESS_GREEN),
+                    stat_card(f"{p2} Econ Consistency (CV%)", f"CV = {cv2 if cv2 is not None else 'N/A'}%", f"σ = {s2} across {n2} inns (lower CV = steadier)", "mdi:chart-bell-curve", SUCCESS_GREEN),
                 ],
             ),
-            _sigma_banner("Bowler Consistency Comparison (σ of Economy per Match)", p1, s1, n1, p2, s2, n2, "runs/ov"),
+            _consistency_banner(
+                "Bowler Economy Consistency (CV% = σ ÷ μ × 100%)",
+                p1, m1, s1, cv1, n1,
+                p2, m2, s2, cv2, n2,
+                "runs/ov",
+            ),
         ]
     )
 
+    color_map = {p1: PRIMARY_BLUE, p2: ORANGE_CAP}
     box_df = sub.copy()
-    box_df["Player (σ, inns)"] = box_df["player_name"].map({p1: f"{p1} (σ={s1}, {n1} inns)", p2: f"{p2} (σ={s2}, {n2} inns)"})
-    fig_box = px.box(box_df, x="Player (σ, inns)", y="match_econ", color="player_name", points="outliers")
+    box_df["Player (CV%, σ, inns)"] = box_df["player_name"].map({
+        p1: f"{p1} (CV={cv1}%, σ={s1}, {n1} inns)",
+        p2: f"{p2} (CV={cv2}%, σ={s2}, {n2} inns)",
+    })
+    fig_box = px.box(
+        box_df,
+        x="Player (CV%, σ, inns)",
+        y="match_econ",
+        color="player_name",
+        color_discrete_map=color_map,
+        points="outliers",
+    )
     apply_sportiq_theme(fig_box, "Match Economy Spread & Consistency", height=360)
     fig_box.update_layout(showlegend=False, xaxis_title="", yaxis_title="Economy Rate (Runs / Over)")
 
@@ -352,6 +414,7 @@ def update_bowler_comparison(p1: str, p2: str):
         x="Innings #",
         y="match_econ",
         color="player_name",
+        color_discrete_map=color_map,
         markers=True,
         labels={"match_econ": "Economy Rate", "player_name": ""},
     )
